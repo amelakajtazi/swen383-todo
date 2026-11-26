@@ -1,25 +1,30 @@
-// TodoManager owns the whole app: task data, persistence, and rendering.
-class TodoManager {
-  constructor(containerId) {
-    this.tasks = [];
-    this.container = document.getElementById(containerId);
-    this.loadTasks();
-  }
+// Week 3, stage A: the three responsibilities as three classes, still in one file.
 
-  loadTasks() {
+// LocalStorageHandler: the only code that talks to localStorage.
+class LocalStorageHandler {
+  load() {
     const raw = localStorage.getItem('todo-tasks');
-    this.tasks = raw ? JSON.parse(raw) : [];
+    return raw ? JSON.parse(raw) : [];
   }
 
-  saveTasks() {
-    localStorage.setItem('todo-tasks', JSON.stringify(this.tasks));
+  save(tasks) {
+    localStorage.setItem('todo-tasks', JSON.stringify(tasks));
+  }
+}
+
+// TodoService: owns the tasks and the rules for changing them.
+// Knows nothing about the page and nothing about localStorage.
+class TodoService {
+  constructor(storage) {
+    this.storage = storage;           // given to it, not created here (DIP)
+    this.tasks = this.storage.load();
   }
 
   addTask(description, type) {
     const trimmed = description.trim();
     if (trimmed.length < 3) {
       alert('Task needs at least a few characters.');
-      return false;
+      return null;
     }
 
     if (this.tasks.length >= 20) {
@@ -40,51 +45,56 @@ class TodoManager {
     }
 
     this.tasks.push(task);
-    this.saveTasks();
-    this.render(task.id);
-    return true;
+    this.storage.save(this.tasks);
+    return task.id;
   }
 
   toggleComplete(id) {
     const task = this.tasks.find(t => t.id === id);
     if (!task) return;
     task.completed = !task.completed;
-    this.saveTasks();
-    this.render();
+    this.storage.save(this.tasks);
   }
 
   deleteTask(id) {
     this.tasks = this.tasks.filter(t => t.id !== id);
-    this.saveTasks();
-    this.render();
+    this.storage.save(this.tasks);
+  }
+}
+
+// TodoRenderer: everything that touches the page. It holds no tasks of its own;
+// it reads them from the service it is given.
+class TodoRenderer {
+  constructor(containerId) {
+    this.container = document.getElementById(containerId);
   }
 
-  renderPendingRows() {
+  renderPendingRows(service) {
     let html = '';
-    for (const task of this.tasks) {
+    for (const task of service.tasks) {
       if (task.completed) continue;
       html += buildTaskRow(task.id, task.desc, task.completed, task.priority, task.createdAt, true);
     }
     return html;
   }
 
-  renderCompletedRows() {
+  renderCompletedRows(service) {
     let html = '';
-    for (const task of this.tasks) {
+    for (const task of service.tasks) {
       if (!task.completed) continue;
       html += buildTaskRow(task.id, task.desc, task.completed, task.priority, task.createdAt, true);
     }
     return html;
   }
 
-  render(justAddedId) {
+  render(service, justAddedId) {
     if (!this.container) return;
 
-    const pendingHtml = this.renderPendingRows();
-    const completedHtml = this.renderCompletedRows();
+    const pendingHtml = this.renderPendingRows(service);
+    const completedHtml = this.renderCompletedRows(service);
 
     let oldestPendingLabel = 'none';
-    for (const task of this.tasks) {
+    for (const task of service.tasks) {
       if (!task.completed) {
         oldestPendingLabel = task.desc;
         break;
@@ -92,7 +102,7 @@ class TodoManager {
     }
 
     this.container.innerHTML =
-      `<p class="status">${summarizeWorkload(this)} - oldest: ${oldestPendingLabel}</p>` +
+      `<p class="status">${summarizeWorkload(service)} - oldest: ${oldestPendingLabel}</p>` +
       '<h2 class="section-title">To do</h2>' +
       `<ul>${pendingHtml || '<li>Nothing pending. Add a task above.</li>'}</ul>` +
       '<h2 class="section-title">Completed</h2>' +
@@ -100,12 +110,18 @@ class TodoManager {
 
     const toggleButtons = this.container.querySelectorAll('[data-toggle]');
     for (const btn of toggleButtons) {
-      btn.addEventListener('click', () => this.toggleComplete(Number(btn.dataset.toggle)));
+      btn.addEventListener('click', () => {
+        service.toggleComplete(Number(btn.dataset.toggle));
+        this.render(service);
+      });
     }
 
     const deleteButtons = this.container.querySelectorAll('[data-delete]');
     for (const btn of deleteButtons) {
-      btn.addEventListener('click', () => this.deleteTask(Number(btn.dataset.delete)));
+      btn.addEventListener('click', () => {
+        service.deleteTask(Number(btn.dataset.delete));
+        this.render(service);
+      });
     }
 
     if (justAddedId) {
@@ -116,11 +132,11 @@ class TodoManager {
       }
     }
 
-    document.title = `Todo (${this.tasks.filter(t => !t.completed).length})`;
+    document.title = `Todo (${service.tasks.filter(t => !t.completed).length})`;
   }
 }
 
-// Builds the markup for a single row. Called from both render lists below.
+// Builds the markup for one row, so it belongs with the renderer.
 function buildTaskRow(id, desc, completed, priority, createdAt, showActions) {
   const label = desc.length > 40 ? `${desc.slice(0, 40)}...` : desc;
   const priorityClass = priority === 'high' ? 'priority-high' : '';
@@ -139,13 +155,14 @@ function buildTaskRow(id, desc, completed, priority, createdAt, showActions) {
     </li>`;
 }
 
-// A quick one-line summary of where the list stands, for the status bar.
-function summarizeWorkload(manager) {
+// Builds the status-line text. Used only by the renderer, so it lives with it for now
+// (Week 4 moves it onto TodoService).
+function summarizeWorkload(service) {
   let done = 0;
   let urgent = 0;
   let normal = 0;
 
-  for (const task of manager.tasks) {
+  for (const task of service.tasks) {
     if (task.completed) {
       done++;
     } else if (task.priority === 'high') {
@@ -155,29 +172,30 @@ function summarizeWorkload(manager) {
     }
   }
 
-  const total = manager.tasks.length;
+  const total = service.tasks.length;
   return `${done}/${total} done - ${urgent} urgent, ${normal} normal remaining`;
 }
 
+// Startup: the one place that creates the objects and connects them.
 window.addEventListener('DOMContentLoaded', () => {
-  const app = new TodoManager('task-container');
-  app.render();
+  const service = new TodoService(new LocalStorageHandler());
+  const renderer = new TodoRenderer('task-container');
+  renderer.render(service);
 
   const input = document.getElementById('task-input');
   const addBtn = document.getElementById('add-task-btn');
   const addUrgentBtn = document.getElementById('add-urgent-btn');
 
-  addBtn.addEventListener('click', () => {
-    if (app.addTask(input.value, 'simple')) {
+  function add(type) {
+    const newId = service.addTask(input.value, type);
+    if (newId) {
       input.value = '';
+      renderer.render(service, newId);
     }
-  });
+  }
 
-  addUrgentBtn.addEventListener('click', () => {
-    if (app.addTask(input.value, 'urgent')) {
-      input.value = '';
-    }
-  });
+  addBtn.addEventListener('click', () => add('simple'));
+  addUrgentBtn.addEventListener('click', () => add('urgent'));
 
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
