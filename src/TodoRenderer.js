@@ -1,70 +1,7 @@
-// Week 3, stage A: the three responsibilities as three classes, still in one file.
-
-// LocalStorageHandler: the only code that talks to localStorage.
-class LocalStorageHandler {
-  load() {
-    const raw = localStorage.getItem('todo-tasks');
-    return raw ? JSON.parse(raw) : [];
-  }
-
-  save(tasks) {
-    localStorage.setItem('todo-tasks', JSON.stringify(tasks));
-  }
-}
-
-// TodoService: owns the tasks and the rules for changing them.
-// Knows nothing about the page and nothing about localStorage.
-class TodoService {
-  constructor(storage) {
-    this.storage = storage;           // given to it, not created here (DIP)
-    this.tasks = this.storage.load();
-  }
-
-  addTask(description, type) {
-    const trimmed = description.trim();
-    if (trimmed.length < 3) {
-      alert('Task needs at least a few characters.');
-      return null;
-    }
-
-    if (this.tasks.length >= 20) {
-      console.warn('This list is getting long - consider clearing completed tasks.');
-    }
-
-    const task = {
-      id: Date.now(),
-      desc: trimmed,
-      completed: false,
-      priority: 'normal',
-      createdAt: new Date().toLocaleTimeString()
-    };
-
-    if (type === 'urgent') {
-      task.priority = 'high';
-      task.desc = `[URGENT] ${trimmed}`;
-    }
-
-    this.tasks.push(task);
-    this.storage.save(this.tasks);
-    return task.id;
-  }
-
-  toggleComplete(id) {
-    const task = this.tasks.find(t => t.id === id);
-    if (!task) return;
-    task.completed = !task.completed;
-    this.storage.save(this.tasks);
-  }
-
-  deleteTask(id) {
-    this.tasks = this.tasks.filter(t => t.id !== id);
-    this.storage.save(this.tasks);
-  }
-}
-
+// src/TodoRenderer.js
 // TodoRenderer: everything that touches the page. It holds no tasks of its own;
 // it reads them from the service it is given.
-class TodoRenderer {
+export class TodoRenderer {
   constructor(containerId) {
     this.container = document.getElementById(containerId);
   }
@@ -175,31 +112,3 @@ function summarizeWorkload(service) {
   const total = service.tasks.length;
   return `${done}/${total} done - ${urgent} urgent, ${normal} normal remaining`;
 }
-
-// Startup: the one place that creates the objects and connects them.
-window.addEventListener('DOMContentLoaded', () => {
-  const service = new TodoService(new LocalStorageHandler());
-  const renderer = new TodoRenderer('task-container');
-  renderer.render(service);
-
-  const input = document.getElementById('task-input');
-  const addBtn = document.getElementById('add-task-btn');
-  const addUrgentBtn = document.getElementById('add-urgent-btn');
-
-  function add(type) {
-    const newId = service.addTask(input.value, type);
-    if (newId) {
-      input.value = '';
-      renderer.render(service, newId);
-    }
-  }
-
-  addBtn.addEventListener('click', () => add('simple'));
-  addUrgentBtn.addEventListener('click', () => add('urgent'));
-
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      addBtn.click();
-    }
-  });
-});
