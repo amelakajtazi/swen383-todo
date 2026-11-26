@@ -1,9 +1,15 @@
 // src/TodoRenderer.js
-// TodoRenderer: everything that touches the page. It holds no tasks of its own;
-// it reads them from the service it is given.
+// TodoRenderer: everything that touches the page. It only reads the service to
+// display it, and never changes it.
 export class TodoRenderer {
   constructor(containerId) {
     this.container = document.getElementById(containerId);
+    this.actions = { onToggle() {}, onDelete() {} };   // replaced by bindActions()
+  }
+
+  // The controller hands over the two functions to call for Done and Delete.
+  bindActions(actions) {
+    this.actions = actions;
   }
 
   renderPendingRows(service) {
@@ -39,7 +45,7 @@ export class TodoRenderer {
     }
 
     this.container.innerHTML =
-      `<p class="status">${summarizeWorkload(service)} - oldest: ${oldestPendingLabel}</p>` +
+      `<p class="status">${service.getWorkloadSummary()} - oldest: ${oldestPendingLabel}</p>` +
       '<h2 class="section-title">To do</h2>' +
       `<ul>${pendingHtml || '<li>Nothing pending. Add a task above.</li>'}</ul>` +
       '<h2 class="section-title">Completed</h2>' +
@@ -47,18 +53,12 @@ export class TodoRenderer {
 
     const toggleButtons = this.container.querySelectorAll('[data-toggle]');
     for (const btn of toggleButtons) {
-      btn.addEventListener('click', () => {
-        service.toggleComplete(Number(btn.dataset.toggle));
-        this.render(service);
-      });
+      btn.addEventListener('click', () => this.actions.onToggle(Number(btn.dataset.toggle)));
     }
 
     const deleteButtons = this.container.querySelectorAll('[data-delete]');
     for (const btn of deleteButtons) {
-      btn.addEventListener('click', () => {
-        service.deleteTask(Number(btn.dataset.delete));
-        this.render(service);
-      });
+      btn.addEventListener('click', () => this.actions.onDelete(Number(btn.dataset.delete)));
     }
 
     if (justAddedId) {
@@ -90,25 +90,4 @@ function buildTaskRow(id, desc, completed, priority, createdAt, showActions) {
       <span class="task-time">${createdAt}</span>
       ${actions}
     </li>`;
-}
-
-// Builds the status-line text. Used only by the renderer, so it lives with it for now
-// (Week 4 moves it onto TodoService).
-function summarizeWorkload(service) {
-  let done = 0;
-  let urgent = 0;
-  let normal = 0;
-
-  for (const task of service.tasks) {
-    if (task.completed) {
-      done++;
-    } else if (task.priority === 'high') {
-      urgent++;
-    } else {
-      normal++;
-    }
-  }
-
-  const total = service.tasks.length;
-  return `${done}/${total} done - ${urgent} urgent, ${normal} normal remaining`;
 }
