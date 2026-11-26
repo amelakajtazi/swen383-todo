@@ -7,6 +7,32 @@ export class TodoService {
   constructor(storage) {
     this.storage = storage;           // given to it, not created here (DIP)
     this.tasks = this.storage.load();
+    this.observers = [];              // Observer: who wants to hear about changes
+  }
+
+  // Observer: register something that wants to hear about changes.
+  subscribe(observer) {
+    this.observers.push(observer);
+  }
+
+  // Observer: tell every subscriber the list changed.
+  notify() {
+    for (const observer of this.observers) {
+      observer.update(this.tasks);
+    }
+  }
+
+  // Strategy: choose how the list is sorted.
+  setSortStrategy(strategy) {
+    this.sortStrategy = strategy;
+    this.applySort();
+    this.notify();
+  }
+
+  applySort() {
+    if (this.sortStrategy) {
+      this.sortStrategy.sort(this.tasks);
+    }
   }
 
   addTask(description) {
@@ -44,7 +70,9 @@ export class TodoService {
 
   store(task) {
     this.tasks.push(task);
+    this.applySort();                 // keep the chosen order
     this.storage.save(this.tasks);
+    this.notify();
     return task.id;
   }
 
@@ -53,11 +81,13 @@ export class TodoService {
     if (!task) return;
     task.completed = !task.completed;
     this.storage.save(this.tasks);
+    this.notify();
   }
 
   deleteTask(id) {
     this.tasks = this.tasks.filter(t => t.id !== id);
     this.storage.save(this.tasks);
+    this.notify();
   }
 
   // Information Expert: TodoService holds the tasks, so it does the counting.
