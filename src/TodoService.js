@@ -2,6 +2,7 @@
 // TodoService: owns the tasks and the rules for changing them.
 // Knows nothing about the page and nothing about localStorage.
 import { TaskBuilder } from './TaskBuilder.js';
+import { stateOf } from './TaskState.js';
 
 export class TodoService {
   constructor(storage) {
@@ -79,7 +80,7 @@ export class TodoService {
   toggleComplete(id) {
     const task = this.tasks.find(t => t.id === id);
     if (!task) return;
-    task.completed = !task.completed;
+    stateOf(task).next(task);         // State: the task's phase decides what comes next
     this.storage.save(this.tasks);
     this.notify();
   }
