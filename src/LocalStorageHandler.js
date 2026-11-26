@@ -1,6 +1,8 @@
 // src/LocalStorageHandler.js
-// The only code that talks to localStorage.
-export class LocalStorageHandler {
+// ConcreteProduct: keeps the tasks in the browser's localStorage.
+import { StorageHandler } from './StorageHandler.js';
+
+export class LocalStorageHandler extends StorageHandler {
   load() {
     const raw = localStorage.getItem('todo-tasks');
     return raw ? JSON.parse(raw) : [];
