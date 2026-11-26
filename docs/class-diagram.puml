@@ -1,0 +1,34 @@
+@startuml ClassDiagram
+title Todo App - as it is in Week 1
+
+class TodoManager {
+  - tasks: Task[]
+  - container: HTMLElement
+  + addTask(description, type): boolean
+  + toggleComplete(id)
+  + deleteTask(id)
+  + render(justAddedId)
+  + loadTasks()
+  + saveTasks()
+  + renderPendingRows(): String
+  + renderCompletedRows(): String
+}
+
+class Task <<object literal>> {
+  - id: Number
+  - desc: String
+  - completed: boolean
+  - priority: String
+  - createdAt: String
+}
+
+class "buildTaskRow()" as BuildTaskRow <<function>>
+class "summarizeWorkload()" as SummarizeWorkload <<function>>
+class localStorage <<browser API>>
+
+TodoManager *-- "0..*" Task : owns
+TodoManager ..> localStorage : load / save
+TodoManager ..> BuildTaskRow : calls
+TodoManager ..> SummarizeWorkload : calls
+SummarizeWorkload ..> TodoManager : reads tasks
+@enduml

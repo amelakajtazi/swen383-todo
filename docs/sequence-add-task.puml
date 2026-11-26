@@ -1,0 +1,45 @@
+@startuml AddTask
+title Add a Task - main success scenario (Week 1 code)
+
+actor User
+participant "addBtn click\nhandler" as Handler
+participant ":TodoManager" as TM
+participant "localStorage" as LS
+participant "buildTaskRow()" as BTR
+participant "summarizeWorkload()" as SW
+
+User -> Handler : types description, clicks Add Task
+activate Handler
+Handler -> TM : addTask(input.value, "simple")
+activate TM
+
+TM -> TM : trim, check length >= 3
+TM -> TM : build task object, tasks.push(task)
+
+TM -> TM : saveTasks()
+activate TM
+TM -> LS : setItem("todo-tasks", JSON)
+activate LS
+LS --> TM
+deactivate LS
+deactivate TM
+
+TM -> TM : render(task.id)
+activate TM
+TM -> BTR : buildTaskRow(...) for each task
+activate BTR
+BTR --> TM : row HTML
+deactivate BTR
+TM -> SW : summarizeWorkload(this)
+activate SW
+SW --> TM : status text
+deactivate SW
+TM -> TM : write HTML into container,\nflash new row
+deactivate TM
+
+TM --> Handler : true
+deactivate TM
+Handler -> Handler : input.value = ""
+Handler --> User : new task visible in To do list
+deactivate Handler
+@enduml
